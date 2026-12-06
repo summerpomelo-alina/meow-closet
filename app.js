@@ -851,7 +851,7 @@ function photosHTML(it, field, addLabel) {
   const ids = it[field] || [];
   return `<div class="photos">
     ${ids.map((id, i) => `<button class="ph" data-view="${field}:${i}"><img data-pid="${id}" alt=""${posStyle(it, id)}></button>`).join('')}
-    <button class="add-ph" data-add-photo="${field}"><span class="paw-img"></span>${addLabel}</button>
+    ${addLabel ? `<button class="add-ph" data-add-photo="${field}"><span class="paw-img"></span>${addLabel}</button>` : ''}
   </div>`;
 }
 function evalCardHTML(it) {
@@ -938,10 +938,11 @@ function renderDetail(it) {
       <h4>賣家穿搭照 <span class="en">Seller's Look</span></h4>
       ${photosHTML(it, 'modelPhotos', '加賣家照')}
     </div>
-    <div class="d-section">
-      <h4>商品圖 <span class="en">Product</span></h4>
-      ${photosHTML(it, 'productPhotos', '加商品圖')}
-    </div>
+    ${(it.productPhotos || []).length ? `
+      <div class="d-section">
+        <h4>商品圖 <span class="en">Product</span></h4>
+        ${photosHTML(it, 'productPhotos', '')}
+      </div>` : ''}
 
     ${!isOwned ? `<button class="bought-btn" id="btnBought">我下標了，移到衣櫥</button>` : ''}
     <button class="remove-item" data-remove="${it.id}">刪除這件</button>`;
@@ -1417,7 +1418,7 @@ function boot() {
 }
 
 /* ---------- 自動更新：每次切回 App 都檢查新版，裝好就重新載入（正在編輯時等離開再載入） ---------- */
-const APP_VERSION = 'v1.1';
+const APP_VERSION = 'v1.2';
 let reloadPending = false;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;

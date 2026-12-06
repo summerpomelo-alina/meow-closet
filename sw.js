@@ -1,5 +1,5 @@
 /* 喵衣櫥 Service Worker：離線快取 */
-const CACHE = 'meowcloset-v2'; // 每次發布新版就把數字加 1，手機才會更新
+const CACHE = 'meowcloset-v3'; // 每次發布新版就把數字加 1，手機才會更新
 const CAT_ART = ['c1', 'c2', 'c3', 'c4'].flatMap(c => ['head', 'body', 'paw'].map(k => `./assets/cats/${c}-${k}.jpg`));
 const SHELL = [
   './',
