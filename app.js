@@ -723,6 +723,15 @@ async function handleShots(files) {
     $('#btnShot').disabled = false;
   }
 }
+// 尺寸按鈕：跟「買的尺寸」欄位一樣的那顆亮起來
+function syncSizeChips() {
+  const v = $('#editForm').elements.size.value.trim();
+  $$('#sizeChips [data-pick-size]').forEach(b => {
+    const on = b.dataset.pickSize === v;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on);
+  });
+}
 // 把讀到的資料填進表單的空白欄位，回傳填了哪些
 function applyExtract(r) {
   const f = $('#editForm').elements;
@@ -745,6 +754,7 @@ function applyExtract(r) {
   if (draft.sizes.length) {
     $('#sizesBox').classList.remove('hidden');
     $('#sizeChips').innerHTML = draft.sizes.map(s => `<button type="button" class="chip" data-pick-size="${esc(s)}">${esc(s)}</button>`).join('');
+    syncSizeChips();
     filled.push('可選尺寸');
   }
   checkDraftDup();
@@ -842,9 +852,11 @@ function coverHTML(it) {
   const ids = (it.productPhotos || []).length ? it.productPhotos : (it.modelPhotos || []);
   const field = (it.productPhotos || []).length ? 'productPhotos' : 'modelPhotos';
   if (!ids.length) return `<div class="cover"><div class="cover-empty">${clothArt(it.category)}</div></div>`;
+  // 跟卡片一樣用 3:4 的框，套用調整過的位置和縮放
   return `<div class="cover">
-    <div class="cover-track">${ids.map((id, i) => `<button class="cover-slide" data-view="${field}:${i}"><img data-pid="${id}" data-kind="full" alt=""></button>`).join('')}</div>
+    <div class="cover-track">${ids.map((id, i) => `<button class="cover-slide" data-view="${field}:${i}"><span class="cover-frame"><img data-pid="${id}" data-kind="full" alt=""${posStyle(it, id)}></span></button>`).join('')}</div>
     ${ids.length > 1 ? `<span class="cover-count">${ids.length} 張</span>` : ''}
+    <button type="button" class="cover-adjust" data-cover-adjust="${field}">✥ 調整照片</button>
   </div>`;
 }
 function photosHTML(it, field, addLabel) {
@@ -1078,8 +1090,11 @@ async function deleteViewingPhoto() {
 function refreshDetail(it) {
   if (openDetailId !== it.id) return;
   const top = $('#detailBody').scrollTop;
+  const left = $('#detailBody .cover-track')?.scrollLeft || 0;
   renderDetail(it);
   $('#detailBody').scrollTop = top;
+  const track = $('#detailBody .cover-track');
+  if (track) track.scrollLeft = left;
 }
 
 /* ---------- 照片位置：卡片的 3:4 框裡要顯示照片的哪一塊 ---------- */
@@ -1333,9 +1348,15 @@ function bindEvents() {
   $('#customCat').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addCatFromForm(); } });
   $('#sizeChips').addEventListener('click', e => {
     const b = e.target.closest('[data-pick-size]'); if (!b) return;
-    $('#editForm').elements.size.value = b.dataset.pickSize;
+    const inp = $('#editForm').elements.size;
+    // 再點一次同一個尺寸就取消
+    inp.value = inp.value.trim() === b.dataset.pickSize ? '' : b.dataset.pickSize;
+    syncSizeChips();
   });
-  $('#editForm').addEventListener('input', e => { if (['name', 'color', 'seller'].includes(e.target.name)) checkDraftDup(); });
+  $('#editForm').addEventListener('input', e => {
+    if (['name', 'color', 'seller'].includes(e.target.name)) checkDraftDup();
+    if (e.target.name === 'size') syncSizeChips();
+  });
   $('#editForm').addEventListener('click', e => {
     const add = e.target.closest('[data-add-form-photo]');
     if (add) { const inp = $('#formPhotoInput'); inp.dataset.field = add.dataset.addFormPhoto; inp.click(); return; }
@@ -1358,6 +1379,14 @@ function bindEvents() {
     if (t.closest('#btnBought')) { markBought(it); return; }
     const rt = t.closest('[data-rtag]');
     if (rt) { toggleReviewTag(it, rt.dataset.rtag, rt); return; }
+    const ca = t.closest('[data-cover-adjust]');
+    if (ca) {
+      const ids = it[ca.dataset.coverAdjust] || [];
+      const track = $('#detailBody .cover-track');
+      const i = track ? Math.round(track.scrollLeft / Math.max(1, track.clientWidth)) : 0;
+      if (ids.length) openPosEdit(it.id, [ids[Math.max(0, Math.min(ids.length - 1, i))]]);
+      return;
+    }
     const v = t.closest('[data-view]');
     if (v) { const [field, i] = v.dataset.view.split(':'); openViewer(it, field, +i); return; }
     const add = t.closest('[data-add-photo]');
@@ -1418,7 +1447,7 @@ function boot() {
 }
 
 /* ---------- 自動更新：每次切回 App 都檢查新版，裝好就重新載入（正在編輯時等離開再載入） ---------- */
-const APP_VERSION = 'v1.2';
+const APP_VERSION = 'v1.3';
 let reloadPending = false;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;

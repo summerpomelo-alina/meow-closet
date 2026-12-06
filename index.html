@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.2" />
+  <link rel="stylesheet" href="style.css?v=1.3" />
 </head>
 <body>
   <!-- ===== 頂部 ===== -->
@@ -174,17 +174,17 @@
           </label>
         </div>
 
+        <div class="sizes hidden" id="sizesBox">
+          <small class="muted">賣場有的尺寸，點一下選擇：</small>
+          <div class="chips wrap" id="sizeChips"></div>
+        </div>
+
         <div class="dup-warn hidden" id="dupWarn" role="status" aria-live="polite"></div>
 
         <label class="field">
           <span>尺寸表／大小 <small class="muted">衣長、胸寬、腰圍…</small></span>
           <textarea name="sizeChart" rows="3" maxlength="600" placeholder="S：衣長 60 胸寬 50&#10;M：衣長 62 胸寬 53"></textarea>
         </label>
-
-        <div class="sizes hidden" id="sizesBox">
-          <small class="muted">賣場有的尺寸，點一下填入：</small>
-          <div class="chips wrap" id="sizeChips"></div>
-        </div>
 
         <div class="two">
           <label class="field">
@@ -320,7 +320,7 @@
       </div>
 
       <button class="primary" id="btnSaveSettings">儲存設定</button>
-      <p class="muted small center">喵衣櫥 v1.2</p>
+      <p class="muted small center">喵衣櫥 v1.3</p>
     </div>
   </section>
 
@@ -382,7 +382,7 @@
     </defs>
   </svg>
 
-  <script src="clothes-art.js?v=1.2"></script>
-  <script src="app.js?v=1.2"></script>
+  <script src="clothes-art.js?v=1.3"></script>
+  <script src="app.js?v=1.3"></script>
 </body>
 </html>
