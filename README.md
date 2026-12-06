@@ -2,6 +2,26 @@
 
 家裡四隻貓陪你管理的電子衣櫥。買過的衣服都收在「我的衣櫥」，看到喜歡但還沒下標的先放「考慮中」；新增時如果衣櫥裡已經有類似的，會提醒「確定要下標嗎？」，避免重複買。下標前按「評估」，Claude 會根據你的身形資料和以前的穿後心得，給尺寸和穿搭建議。
 
+**線上版：https://summerpomelo-alina.github.io/meow-closet/**
+（iPhone 用 Safari 開啟 → 分享 → 加入主畫面）
+
+### 之後要更新 App
+
+改完檔案後，更新版本號：
+
+- `sw.js` 第一行的 `meowcloset-v1` 數字加 1
+- `app.js` 的 `APP_VERSION`、`index.html` 裡的 `?v=1.0` 和設定頁底部的版本號，改成新版本
+
+然後：
+
+```powershell
+git add -A
+git commit -m "說明這次改了什麼"
+git push
+```
+
+約 1 分鐘後網站就會更新。
+
 ## 功能
 
 | 功能 | 說明 |
@@ -58,13 +78,12 @@ python -m http.server 8091
 
 > ⚠️ 這個做法適合**自己使用**。要給別人用或上架，Key 不能放在前端，需要改成自己的後端代為呼叫 Claude。
 
-## 發布到 GitHub Pages
+## 加到手機主畫面
 
-和喵食口袋一樣：建一個新的 repository（例如 `meow-closet`），把資料夾裡的檔案傳上去，到 **Settings → Pages** 選 `main` 分支的 `/ (root)`。iPhone 用 Safari 開網址 → 分享 → **加入主畫面**。
+- **iPhone（Safari）**：開線上版網址 → 分享按鈕 → **加入主畫面**。
+- **Android（Chrome）**：開網址 → 右上選單 → **加到主畫面／安裝應用程式**。
 
-### 之後要更新 App
-
-改完檔案後，把 `sw.js` 第一行的 `meowcloset-v1` 數字加 1，`app.js` 的 `APP_VERSION`、`index.html` 裡的 `?v=1.0` 和設定頁底部的版本號改成新版本，再 push。
+網站放在 GitHub repository `summerpomelo-alina/meow-closet`，用 GitHub Pages 發布（`main` 分支、`/ (root)`）。
 
 ## 目前的限制
 
