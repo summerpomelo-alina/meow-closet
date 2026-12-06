@@ -580,7 +580,8 @@ function renderOutfits() {
   const box = $('#outfitList');
   // 新的搭配在最上面
   const list = [...outfits].sort((a, b) => b.createdAt - a.createdAt);
-  box.innerHTML = list.map(o => {
+  const tip = list.some(o => outfitItems(o).length > 1) ? `<p class="outfit-tip muted small">長按卡片，可以拖曳換位置</p>` : '';
+  box.innerHTML = tip + list.map(o => {
     const its = outfitItems(o);
     return `<article class="outfit" id="outfit-${o.id}">
       <div class="outfit-head">
@@ -683,6 +684,92 @@ function removeOutfit() {
   saveOutfits();
   closeSheets(); renderAll();
   toast('已刪除這套搭配');
+}
+
+/* ---------- 搭配裡的卡片：長按拖曳換位置（滑鼠直接拖） ---------- */
+function bindOutfitDrag() {
+  const list = $('#outfitList');
+  let st = null;            // 這次按下去的狀態
+  let suppressClick = false; // 拖完放開時不要順便打開衣服
+
+  const startDrag = () => {
+    const r = st.card.getBoundingClientRect();
+    st.dragging = true;
+    st.dx = st.x0 - r.left; st.dy = st.y0 - r.top;
+    st.lastX = st.x0; st.lastY = st.y0;
+    const g = st.card.cloneNode(true);
+    g.classList.add('drag-ghost');
+    g.removeAttribute('data-open');
+    Object.assign(g.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
+    document.body.appendChild(g);
+    st.ghost = g;
+    st.card.classList.add('drag-src');
+    try { navigator.vibrate?.(12); } catch {}
+    tick();
+  };
+  const moveTo = (x, y) => {
+    st.lastX = x; st.lastY = y;
+    st.ghost.style.left = (x - st.dx) + 'px';
+    st.ghost.style.top = (y - st.dy) + 'px';
+    const el = document.elementFromPoint(x, y)?.closest('.item');
+    if (!el || el === st.card || el.parentElement !== st.grid) return;
+    const cards = [...st.grid.children];
+    const from = cards.indexOf(st.card), to = cards.indexOf(el);
+    st.grid.insertBefore(st.card, from < to ? el.nextSibling : el);
+  };
+  // 拖到畫面上緣、下緣時自動捲動
+  const tick = () => {
+    if (!st?.dragging) return;
+    const y = st.lastY, top = 110, bottom = innerHeight - 90;
+    const v = y < top ? -Math.ceil((top - y) / 5) : y > bottom ? Math.ceil((y - bottom) / 5) : 0;
+    if (v) { window.scrollBy(0, v); moveTo(st.lastX, y); }
+    st.raf = requestAnimationFrame(tick);
+  };
+  const finish = () => {
+    if (!st) return;
+    clearTimeout(st.timer);
+    cancelAnimationFrame(st.raf);
+    if (st.dragging) {
+      st.ghost.remove();
+      st.card.classList.remove('drag-src');
+      suppressClick = true; setTimeout(() => { suppressClick = false; }, 400);
+      const o = outfits.find(x => x.id === st.oid);
+      const order = [...st.grid.querySelectorAll('.item[data-open]')].map(c => c.dataset.open);
+      if (o && order.join() !== outfitItems(o).map(i => i.id).join()) {
+        o.itemIds = order; o.updatedAt = Date.now();
+        saveOutfits();
+        toast('順序已更新');
+      }
+    }
+    st = null;
+  };
+
+  list.addEventListener('pointerdown', e => {
+    if (e.button > 0 || st) return;
+    const card = e.target.closest('.outfit .grid .item');
+    if (!card || card.parentElement.children.length < 2) return;
+    st = { card, grid: card.parentElement, oid: card.closest('.outfit').id.replace('outfit-', ''), pid: e.pointerId,
+      x0: e.clientX, y0: e.clientY, mouse: e.pointerType === 'mouse', dragging: false };
+    // 手指要長按才開始拖，這樣一般滑動還是在捲畫面
+    if (!st.mouse) st.timer = setTimeout(() => { if (st && !st.dragging) startDrag(); }, 380);
+  });
+  document.addEventListener('pointermove', e => {
+    if (!st || e.pointerId !== st.pid) return;
+    if (!st.dragging) {
+      const d = Math.hypot(e.clientX - st.x0, e.clientY - st.y0);
+      if (st.mouse && d > 6) startDrag();
+      else { if (!st.mouse && d > 10) { clearTimeout(st.timer); st = null; } return; }
+    }
+    e.preventDefault();
+    moveTo(e.clientX, e.clientY);
+  }, { passive: false });
+  document.addEventListener('pointerup', e => { if (st && e.pointerId === st.pid) finish(); });
+  document.addEventListener('pointercancel', e => { if (st && e.pointerId === st.pid) finish(); });
+  // 拖曳中不讓畫面跟著捲
+  document.addEventListener('touchmove', e => { if (st?.dragging && e.cancelable) e.preventDefault(); }, { passive: false });
+  list.addEventListener('click', e => { if (suppressClick) { e.preventDefault(); e.stopPropagation(); } }, true);
+  list.addEventListener('contextmenu', e => { if (e.target.closest('.outfit .grid .item')) e.preventDefault(); });
+  list.addEventListener('dragstart', e => e.preventDefault());
 }
 
 /* =========================================================
@@ -1495,6 +1582,7 @@ function bindEvents() {
   });
   $('#outfitForm').addEventListener('submit', saveOutfit);
   $('#btnRemoveOutfit').addEventListener('click', removeOutfit);
+  bindOutfitDrag();
   $('#btnProfile').addEventListener('click', openProfile);
   $('#btnSettings').addEventListener('click', openSettings);
   $('#backdrop').addEventListener('click', closeSheets);
@@ -1628,7 +1716,7 @@ function boot() {
 }
 
 /* ---------- 自動更新：每次切回 App 都檢查新版，裝好就重新載入（正在編輯時等離開再載入） ---------- */
-const APP_VERSION = 'v1.5';
+const APP_VERSION = 'v1.6';
 let reloadPending = false;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;
