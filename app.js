@@ -247,9 +247,8 @@ const productSchema = () => ({
     material: { type: 'string' },
     model_info: { type: 'string' },
     features: { type: 'string' },
-    image_roles: { type: 'array', items: { type: 'string', enum: ['商品', '穿搭', '尺寸表', '其他'] } },
   },
-  required: ['is_clothing', 'name', 'category', 'seller', 'price', 'currency', 'sizes', 'size_chart', 'color', 'material', 'model_info', 'features', 'image_roles'],
+  required: ['is_clothing', 'name', 'category', 'seller', 'price', 'currency', 'sizes', 'size_chart', 'color', 'material', 'model_info', 'features'],
   additionalProperties: false,
 });
 const PRODUCT_PROMPT = n => `這 ${n} 張圖是使用者在網路上看到的同一件衣服（或鞋子、配件）的商品資料：可能是賣場截圖、IG 貼文、尺寸表或模特兒穿搭照。使用者想把它記到電子衣櫥裡。請讀出：
@@ -265,7 +264,6 @@ const PRODUCT_PROMPT = n => `這 ${n} 張圖是使用者在網路上看到的同
 - material：材質成分，沒有就留空字串
 - model_info：模特兒的身高、體重、穿的尺寸，例如「模特兒 163cm 45kg 穿 M」，沒有就留空字串
 - features：一句話說版型特色（寬鬆、短版、落肩、有彈性…），沒有就留空字串
-- image_roles：依照圖片順序，每張圖一個：商品（商品照、平拍、細節）、穿搭（有人穿著的照片）、尺寸表、其他
 如果圖片跟衣服、鞋子、配件無關，is_clothing 設為 false，其他欄位留空。`;
 
 async function readProductImages(images) {
@@ -432,7 +430,7 @@ async function claudeRequest(body) {
 const coverId = it => (it.productPhotos || [])[0] || (it.modelPhotos || [])[0] || (it.myPhotos || [])[0] || null;
 const thumbHTML = it => {
   const id = coverId(it);
-  return id ? `<img data-pid="${id}" alt="">` : clothArt(it.category);
+  return id ? `<img data-pid="${id}" alt=""${posStyle(it, id)}>` : clothArt(it.category);
 };
 const sortTs = it => it.status === 'owned' ? (it.boughtTs || it.createdAt) : it.createdAt;
 const searchText = it => [it.name, it.seller, it.color, it.category, it.material, it.note, it.size, ...(it.review?.tags || []), it.review?.text].join(' ').toLowerCase();
@@ -603,7 +601,7 @@ function enableSwipeToClose(sheet, { fromBody = true } = {}) {
   sheet.addEventListener('touchend', end);
   sheet.addEventListener('touchcancel', end);
 }
-const closeOverlays = () => { $$('.overlay').forEach(o => o.classList.add('hidden')); viewing = null; };
+const closeOverlays = () => { $$('.overlay').forEach(o => o.classList.add('hidden')); viewing = null; pe = null; };
 
 /* 貓掌評分（掌的圖案跟著主題貓） */
 function mountPaws(el, value, labels, onChange) {
@@ -628,8 +626,8 @@ const miniPaws = n => `<span class="mini-paws" aria-label="${n} 分">${[1, 2, 3,
 const FORM_FIELDS = ['name', 'seller', 'price', 'currency', 'size', 'color', 'sizeChart', 'material', 'link', 'note', 'boughtAt'];
 function openEdit(it = null, { status } = {}) {
   draft = it
-    ? { ...it, productPhotos: [...(it.productPhotos || [])], modelPhotos: [...(it.modelPhotos || [])], isNew: false }
-    : { id: uid(), status: status || settings.tab, category: '', productPhotos: [], modelPhotos: [], myPhotos: [], currency: 'TWD', isNew: true };
+    ? { ...it, productPhotos: [...(it.productPhotos || [])], modelPhotos: [...(it.modelPhotos || [])], photoPos: { ...(it.photoPos || {}) }, isNew: false }
+    : { id: uid(), status: status || settings.tab, category: '', productPhotos: [], modelPhotos: [], myPhotos: [], photoPos: {}, currency: 'TWD', isNew: true };
   draft.addedPhotos = []; draft.removedPhotos = []; draft.sizes = []; draft.saved = false;
   const f = $('#editForm');
   f.reset();
@@ -659,19 +657,24 @@ function renderFormPhotos() {
   $$('#editForm [data-photos]').forEach(box => {
     const field = box.dataset.photos;
     box.innerHTML = `<button type="button" class="pre-add" data-add-form-photo="${field}"><span class="paw-img"></span>加照片</button>` +
-      draft[field].map(id => `<div class="pre-ph"><img data-pid="${id}" alt=""><button type="button" class="pre-del" data-del-form-photo="${field}:${id}" aria-label="移除">×</button></div>`).join('');
+      draft[field].map(id => `<div class="pre-ph"><button type="button" class="pre-pos" data-pos-form-photo="${field}:${id}" aria-label="調整位置"><img data-pid="${id}" alt=""${posStyle(draft, id)}></button><button type="button" class="pre-del" data-del-form-photo="${field}:${id}" aria-label="移除">×</button></div>`).join('');
     hydratePhotos(box);
   });
 }
 async function addFormPhotos(field, files) {
+  const d = draft, added = [];
   for (const file of files) {
-    try { const id = await storePhoto(file); draft[field].push(id); draft.addedPhotos.push(id); }
+    try { const id = await storePhoto(file); d[field].push(id); d.addedPhotos.push(id); added.push(id); }
     catch (e) { toast(e.message); }
   }
+  if (draft !== d) return;
   renderFormPhotos();
+  // 賣家穿搭照：傳上去馬上調整位置
+  if (field === 'modelPhotos' && added.length) openPosEdit('draft', added);
 }
 function removeFormPhoto(field, id) {
   draft[field] = draft[field].filter(x => x !== id);
+  delete draft.photoPos[id];
   if (draft.addedPhotos.includes(id)) { draft.addedPhotos = draft.addedPhotos.filter(x => x !== id); deletePhotoRecords([id]); }
   else draft.removedPhotos.push(id);
   renderFormPhotos();
@@ -696,13 +699,12 @@ function setAiStatus(kind, html = '') {
   el.innerHTML = `<div class="avatar" ${kind === 'busy' ? '' : 'style="animation:none"'} aria-hidden="true"></div><div>${html}</div>`;
 }
 
+// 上傳商品圖只拿來讀資料、自動填寫，圖本身不存
 async function handleShots(files) {
   files = [...files].filter(f => f.type.startsWith('image/') || /\.(heic|jpe?g|png|webp)$/i.test(f.name)).slice(0, MAX_SHOTS);
   if (!files.length) return;
   if (!settings.apiKey) {
-    // 沒有金鑰也先把圖存成商品圖
-    await addFormPhotos('productPhotos', files);
-    setAiStatus('err', `已存成商品圖。要自動讀出尺寸和價格，請先到 <b>設定</b> 填 Claude API Key。`);
+    setAiStatus('err', `要自動讀出尺寸和價格，請先到 <b>設定</b> 填 Claude API Key。`);
     return;
   }
   $('#btnShot').disabled = true;
@@ -711,21 +713,12 @@ async function handleShots(files) {
     const imgs = await Promise.all(files.map(loadImage));
     const b64 = await Promise.all(imgs.map(async img => blobToBase64(await resizeBlob(img, 1568, 0.88))));
     const r = await readProductImages(b64);
-    // 圖存起來：有人穿的放「賣家穿搭照」，其他放「商品圖」
-    for (let i = 0; i < imgs.length; i++) {
-      const id = await storePhoto(imgs[i]);
-      const field = r.image_roles?.[i] === '穿搭' ? 'modelPhotos' : 'productPhotos';
-      draft[field].push(id); draft.addedPhotos.push(id);
-    }
-    renderFormPhotos();
-    if (!r.is_clothing) { setAiStatus('err', '這幾張看起來不是衣服的商品圖，圖先幫你存起來了，資料請手動填。'); return; }
+    if (!r.is_clothing) { setAiStatus('err', '這幾張看起來不是衣服的商品圖，資料請手動填。'); return; }
     const filled = applyExtract(r);
-    setAiStatus('ok', filled.length ? `讀到了：${filled.join('、')}。請確認一下有沒有讀錯。` : '圖存好了，但沒有讀到新的資料。');
+    setAiStatus('ok', filled.length ? `讀到了：${filled.join('、')}。請確認一下有沒有讀錯。` : '沒有讀到新的資料。');
   } catch (e) {
     console.error(e);
-    // 讀不到也把圖存成商品圖，資料手動填
-    if (!draft.addedPhotos.length) await addFormPhotos('productPhotos', files);
-    setAiStatus('err', `沒讀成功：${esc(e.message)}。圖先存成商品圖了。`);
+    setAiStatus('err', `沒讀成功：${esc(e.message)}。資料請手動填。`);
   } finally {
     $('#btnShot').disabled = false;
   }
@@ -805,6 +798,8 @@ async function saveEdit(e) {
     productPhotos: draft.productPhotos, modelPhotos: draft.modelPhotos, myPhotos: draft.myPhotos || it.myPhotos || [],
     review: it.review || draft.review || { tags: [], text: '', like: 0 },
   });
+  const keep = new Set(allPhotoIds(it));
+  it.photoPos = Object.fromEntries(Object.entries(draft.photoPos || {}).filter(([id]) => keep.has(id)));
   if (draft.status === 'owned') it.boughtTs = v.boughtAt ? new Date(v.boughtAt).getTime() : (it.boughtTs || Date.now());
   else { delete it.boughtAt; delete it.boughtTs; }
   if (draft.isNew) { it.createdAt = Date.now(); items.push(it); }
@@ -855,7 +850,7 @@ function coverHTML(it) {
 function photosHTML(it, field, addLabel) {
   const ids = it[field] || [];
   return `<div class="photos">
-    ${ids.map((id, i) => `<button class="ph" data-view="${field}:${i}"><img data-pid="${id}" alt=""></button>`).join('')}
+    ${ids.map((id, i) => `<button class="ph" data-view="${field}:${i}"><img data-pid="${id}" alt=""${posStyle(it, id)}></button>`).join('')}
     <button class="add-ph" data-add-photo="${field}"><span class="paw-img"></span>${addLabel}</button>
   </div>`;
 }
@@ -1029,17 +1024,16 @@ function markBought(it) {
 async function addDetailPhotos(field, files) {
   const it = byId(openDetailId);
   if (!it) return;
-  let n = 0;
+  const added = [];
   for (const file of files) {
-    try { const id = await storePhoto(file); (it[field] = it[field] || []).push(id); n++; }
+    try { const id = await storePhoto(file); (it[field] = it[field] || []).push(id); added.push(id); }
     catch (e) { toast(e.message); }
   }
-  if (!n) return;
+  if (!added.length) return;
   saveItems(); renderAll();
-  const top = $('#detailBody').scrollTop;
-  renderDetail(it);
-  $('#detailBody').scrollTop = top;
-  toast(`加了 ${n} 張照片`);
+  refreshDetail(it);
+  if (field === 'modelPhotos') openPosEdit(it.id, added);
+  else toast(`加了 ${added.length} 張照片`);
 }
 
 /* ---------- 照片檢視 ---------- */
@@ -1073,10 +1067,129 @@ async function deleteViewingPhoto() {
   if (!it) return closeOverlays();
   await deletePhotoRecords([ids[index]]);
   it[field] = (it[field] || []).filter(id => id !== ids[index]);
+  if (it.photoPos) delete it.photoPos[ids[index]];
   saveItems(); renderAll();
   if (openDetailId === it.id) { const top = $('#detailBody').scrollTop; renderDetail(it); $('#detailBody').scrollTop = top; }
   toast('照片已刪除');
   if (it[field].length) openViewer(it, field, Math.min(index, it[field].length - 1)); else closeOverlays();
+}
+
+function refreshDetail(it) {
+  if (openDetailId !== it.id) return;
+  const top = $('#detailBody').scrollTop;
+  renderDetail(it);
+  $('#detailBody').scrollTop = top;
+}
+
+/* ---------- 照片位置：卡片的 3:4 框裡要顯示照片的哪一塊 ---------- */
+// it.photoPos = { 照片id: { x, y, z } }；x、y 是 0–100 的位置，z 是放大倍數
+function posStyle(owner, id) {
+  const p = owner?.photoPos?.[id];
+  if (!p) return '';
+  const xy = `${p.x}% ${p.y}%`;
+  return ` style="object-position:${xy}${p.z > 1.001 ? `;transform:scale(${p.z});transform-origin:${xy}` : ''}"`;
+}
+let pe = null; // { owner: 'draft' 或衣服 id, ids, index, x, y, z, movX, movY }
+const peOwner = () => !pe ? null : pe.owner === 'draft' ? draft : byId(pe.owner);
+
+async function openPosEdit(owner, ids, index = 0) {
+  pe = { owner, ids, index, x: 50, y: 50, z: 1, movX: 0, movY: 0 };
+  const o = peOwner();
+  if (!o) { pe = null; return; }
+  const id = ids[index];
+  const u = await photoURL(id, 'full');
+  if (!u || !pe || pe.ids[pe.index] !== id) return;
+  Object.assign(pe, o.photoPos?.[id] || {});
+  $$('.overlay').forEach(x => x.classList.add('hidden')); viewing = null;
+  $('#peCount').textContent = ids.length > 1 ? `第 ${index + 1} / ${ids.length} 張` : '';
+  $('#peOk').textContent = index < ids.length - 1 ? '下一張' : '確定';
+  const img = $('#peImg');
+  img.src = u;
+  $('#posEdit').classList.remove('hidden');
+  try { await img.decode(); } catch {}
+  measurePosEdit();
+}
+// 照片鋪滿框（cover）再乘上放大倍數後，左右、上下各超出框多少像素＝可以拖動的範圍
+function measurePosEdit() {
+  if (!pe) return;
+  const img = $('#peImg'), frame = $('#peFrame');
+  const fw = frame.clientWidth, fh = frame.clientHeight;
+  const nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+  const s = Math.max(fw / nw, fh / nh);
+  pe.movX = Math.max(0, nw * s * pe.z - fw);
+  pe.movY = Math.max(0, nh * s * pe.z - fh);
+  applyPosEdit();
+}
+function applyPosEdit() {
+  if (!pe) return;
+  pe.z = Math.max(1, Math.min(3, pe.z));
+  pe.x = Math.max(0, Math.min(100, pe.x));
+  pe.y = Math.max(0, Math.min(100, pe.y));
+  const img = $('#peImg'), xy = `${pe.x}% ${pe.y}%`;
+  img.style.objectPosition = xy;
+  img.style.transformOrigin = xy;
+  img.style.transform = `scale(${pe.z})`;
+  $('#peZoom').value = pe.z;
+}
+function nextPosEdit() {
+  if (!pe) return;
+  if (pe.index < pe.ids.length - 1) openPosEdit(pe.owner, pe.ids, pe.index + 1);
+  else { pe = null; closeOverlays(); }
+}
+function commitPosEdit() {
+  const o = peOwner();
+  if (!o) { pe = null; return closeOverlays(); }
+  const id = pe.ids[pe.index];
+  const r = v => Math.round(v * 10) / 10;
+  o.photoPos = o.photoPos || {};
+  if (Math.abs(pe.x - 50) < .5 && Math.abs(pe.y - 50) < .5 && pe.z < 1.01) delete o.photoPos[id];
+  else o.photoPos[id] = { x: r(pe.x), y: r(pe.y), z: Math.round(pe.z * 100) / 100 };
+  if (pe.owner === 'draft') renderFormPhotos();
+  else { saveItems(); renderAll(); refreshDetail(o); }
+  nextPosEdit();
+}
+function bindPosEdit() {
+  const frame = $('#peFrame');
+  const pts = new Map();
+  let g = null; // 手勢開始時的狀態
+  const begin = () => {
+    const ps = [...pts.values()];
+    g = { x: pe.x, y: pe.y, z: pe.z, cx: ps.reduce((a, p) => a + p.x, 0) / ps.length, cy: ps.reduce((a, p) => a + p.y, 0) / ps.length,
+      d: ps.length > 1 ? Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) : 0 };
+  };
+  frame.addEventListener('pointerdown', e => {
+    if (!pe) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { frame.setPointerCapture(e.pointerId); } catch {}
+    frame.classList.add('dragging');
+    begin();
+  });
+  frame.addEventListener('pointermove', e => {
+    if (!pe || !g || !pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const ps = [...pts.values()];
+    if (ps.length > 1 && g.d) {
+      pe.z = g.z * Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) / g.d;
+      measurePosEdit();
+    }
+    const cx = ps.reduce((a, p) => a + p.x, 0) / ps.length, cy = ps.reduce((a, p) => a + p.y, 0) / ps.length;
+    // 手指往右拖＝照片往右移＝看到比較左邊的部分
+    if (pe.movX > 1) pe.x = g.x - (cx - g.cx) / pe.movX * 100;
+    if (pe.movY > 1) pe.y = g.y - (cy - g.cy) / pe.movY * 100;
+    applyPosEdit();
+  });
+  const end = e => {
+    pts.delete(e.pointerId);
+    if (pts.size) begin(); else { g = null; frame.classList.remove('dragging'); }
+  };
+  frame.addEventListener('pointerup', end);
+  frame.addEventListener('pointercancel', end);
+  frame.addEventListener('wheel', e => { if (!pe) return; e.preventDefault(); pe.z *= e.deltaY < 0 ? 1.08 : 1 / 1.08; measurePosEdit(); }, { passive: false });
+  $('#peZoom').addEventListener('input', e => { if (!pe) return; pe.z = +e.target.value; measurePosEdit(); });
+  $('#peReset').addEventListener('click', () => { if (!pe) return; Object.assign(pe, { x: 50, y: 50, z: 1 }); measurePosEdit(); });
+  $('#peSkip').addEventListener('click', nextPosEdit);
+  $('#peOk').addEventListener('click', commitPosEdit);
+  window.addEventListener('resize', measurePosEdit);
 }
 
 /* =========================================================
@@ -1194,7 +1307,7 @@ function bindEvents() {
   $$('.sheet').forEach(s => enableSwipeToClose(s, { fromBody: s.id !== 'sheetEdit' }));
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
-    if (!$('#viewer').classList.contains('hidden')) closeOverlays(); else closeSheets();
+    if ($$('.overlay').some(o => !o.classList.contains('hidden'))) closeOverlays(); else closeSheets();
   });
 
   // ----- 新增 / 編輯表單 -----
@@ -1226,7 +1339,9 @@ function bindEvents() {
     const add = e.target.closest('[data-add-form-photo]');
     if (add) { const inp = $('#formPhotoInput'); inp.dataset.field = add.dataset.addFormPhoto; inp.click(); return; }
     const del = e.target.closest('[data-del-form-photo]');
-    if (del) { const [field, id] = del.dataset.delFormPhoto.split(':'); removeFormPhoto(field, id); }
+    if (del) { const [field, id] = del.dataset.delFormPhoto.split(':'); removeFormPhoto(field, id); return; }
+    const pos = e.target.closest('[data-pos-form-photo]');
+    if (pos) { const [field, id] = pos.dataset.posFormPhoto.split(':'); openPosEdit('draft', [id]); }
   });
   $('#formPhotoInput').addEventListener('change', e => { const fs = [...e.target.files]; e.target.value = ''; if (draft) addFormPhotos(e.target.dataset.field, fs); });
   $('#editForm').addEventListener('submit', saveEdit);
@@ -1255,6 +1370,8 @@ function bindEvents() {
     const track = $('#viewerTrack'); track.scrollBy({ left: +b.dataset.viewerNav * track.clientWidth, behavior: 'smooth' });
   }));
   $('#btnDelPhoto').addEventListener('click', deleteViewingPhoto);
+  $('#btnPosPhoto').addEventListener('click', () => { if (viewing) openPosEdit(viewing.itemId, [viewing.ids[viewing.index]]); });
+  bindPosEdit();
 
   // ----- 身形 / 設定 -----
   $('#profileForm').addEventListener('submit', saveProfileForm);
@@ -1300,7 +1417,7 @@ function boot() {
 }
 
 /* ---------- 自動更新：每次切回 App 都檢查新版，裝好就重新載入（正在編輯時等離開再載入） ---------- */
-const APP_VERSION = 'v1.0';
+const APP_VERSION = 'v1.1';
 let reloadPending = false;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;

@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.0" />
+  <link rel="stylesheet" href="style.css?v=1.1" />
 </head>
 <body>
   <!-- ===== 頂部 ===== -->
@@ -118,7 +118,7 @@
           <div class="avatar head" aria-hidden="true"></div>
           <div>
             <b>上傳商品圖，自動填好</b>
-            <span class="muted small">賣場截圖、尺寸表、價格那幾張都可以一起選（最多 5 張）</span>
+            <span class="muted small">賣場截圖、尺寸表、價格那幾張都可以一起選（最多 5 張）。圖只用來讀資料，不會存起來</span>
           </div>
         </div>
         <button type="button" class="ai-shot" id="btnShot">上傳商品圖</button>
@@ -325,7 +325,7 @@
       </div>
 
       <button class="primary" id="btnSaveSettings">儲存設定</button>
-      <p class="muted small center">喵衣櫥 v1.0</p>
+      <p class="muted small center">喵衣櫥 v1.1</p>
     </div>
   </section>
 
@@ -337,7 +337,30 @@
     <button class="viewer-nav next" data-viewer-nav="1" aria-label="下一張">›</button>
     <div class="viewer-bar">
       <span id="viewerCount"></span>
+      <button class="chip-btn light" id="btnPosPhoto">調整位置</button>
       <button class="chip-btn light" id="btnDelPhoto">刪除這張</button>
+    </div>
+  </section>
+
+  <!-- ===== 調整照片位置 ===== -->
+  <section class="overlay pos-edit hidden" id="posEdit" role="dialog" aria-modal="true" aria-labelledby="peTitle">
+    <div class="pe-inner">
+      <div class="pe-head">
+        <h3 id="peTitle">調整照片位置</h3>
+        <span id="peCount"></span>
+      </div>
+      <p class="pe-hint">拖曳照片移動位置，兩指或下面的拉桿可以放大。框裡就是卡片上看到的樣子</p>
+      <div class="pe-frame" id="peFrame"><img id="peImg" alt="" draggable="false" /></div>
+      <label class="pe-zoom">
+        <span aria-hidden="true">−</span>
+        <input type="range" id="peZoom" min="1" max="3" step="0.01" value="1" aria-label="放大照片" />
+        <span aria-hidden="true">＋</span>
+      </label>
+      <div class="pe-actions">
+        <button type="button" class="pe-reset" id="peReset">還原</button>
+        <button type="button" class="pe-skip" id="peSkip">先不用</button>
+        <button type="button" class="pe-ok" id="peOk">確定</button>
+      </div>
     </div>
   </section>
 
@@ -364,7 +387,7 @@
     </defs>
   </svg>
 
-  <script src="clothes-art.js?v=1.0"></script>
-  <script src="app.js?v=1.0"></script>
+  <script src="clothes-art.js?v=1.1"></script>
+  <script src="app.js?v=1.1"></script>
 </body>
 </html>
