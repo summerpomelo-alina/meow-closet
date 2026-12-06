@@ -113,6 +113,8 @@ async function deletePhotoRecords(ids = []) {
   }
 }
 const allPhotoIds = it => [...(it.productPhotos || []), ...(it.modelPhotos || []), ...(it.myPhotos || [])];
+// 衣服的照片＋搭配的實穿照（備份、匯入時用）
+const everyPhotoId = () => [...items.flatMap(allPhotoIds), ...outfits.flatMap(o => o.photos || [])];
 
 /* ---------- 圖片處理 ---------- */
 function loadImage(fileOrBlob) {
@@ -588,6 +590,7 @@ function renderOutfits() {
         <div><h3>${esc(o.name)}</h3><small class="muted">${fmtDate(o.createdAt)}・${its.length} 件</small></div>
         <button class="chip-btn" data-edit-outfit="${o.id}">編輯</button>
       </div>
+      ${outfitPhotoBtnHTML(o)}
       ${o.note ? `<p class="outfit-note">${esc(o.note)}</p>` : ''}
       ${its.length ? `<div class="grid">${its.map(cardHTML).join('')}</div>`
         : `<p class="muted small">這套的衣服都被刪掉了，按「編輯」重新挑。</p>`}
@@ -602,6 +605,35 @@ function renderOutfits() {
       ? '試穿覺得好看的組合，按右下角「新增」從衣櫥挑出來存成一套，下次出門直接穿。'
       : '先把買了的衣服收進「我的衣櫥」，就能在這裡挑搭配。';
   }
+}
+// 實穿照按鈕：有照片就顯示第一張和張數，沒有就寫「還沒有」，點了直接上傳
+function outfitPhotoBtnHTML(o) {
+  const ph = o.photos || [];
+  if (!ph.length) return `<button class="outfit-photo-btn none" data-outfit-photos="${o.id}">
+      <span class="op-icon" aria-hidden="true">📷</span><span><b>實穿照：還沒有</b><small>穿上身拍一張，點這裡上傳</small></span></button>`;
+  return `<button class="outfit-photo-btn" data-outfit-photos="${o.id}">
+      <span class="op-thumb"><img data-pid="${ph[0]}" alt=""></span>
+      <span><b>看實穿照</b><small>${ph.length} 張・點開看實際穿起來的樣子</small></span><span class="op-go" aria-hidden="true">›</span></button>`;
+}
+function pickOutfitPhotos(oid) {
+  const inp = $('#outfitPhotoInput');
+  inp.dataset.outfit = oid;
+  inp.click();
+}
+async function addOutfitPhotos(oid, files) {
+  const o = outfits.find(x => x.id === oid);
+  if (!o || !files.length) return;
+  const added = [];
+  for (const file of files) {
+    try { added.push(await storePhoto(file)); }
+    catch (e) { toast(e.message); }
+  }
+  if (!added.length) return;
+  o.photos = [...(o.photos || []), ...added];
+  o.updatedAt = Date.now();
+  saveOutfits(); renderAll();
+  openOutfitViewer(o, o.photos.length - added.length);
+  toast(`加了 ${added.length} 張實穿照`);
 }
 function scrollToOutfit(id) {
   requestAnimationFrame(() => document.getElementById('outfit-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -679,7 +711,9 @@ function saveOutfit(e) {
 }
 function removeOutfit() {
   const o = odraft && outfits.find(x => x.id === odraft.id);
-  if (!o || !confirm(`確定要刪除「${o.name}」？衣服本身不會被刪掉。`)) return;
+  const nPh = (o?.photos || []).length;
+  if (!o || !confirm(`確定要刪除「${o.name}」？${nPh ? `這套的 ${nPh} 張實穿照也會一起刪掉，` : ''}衣服本身不會被刪掉。`)) return;
+  if (nPh) deletePhotoRecords(o.photos);
   outfits = outfits.filter(x => x.id !== o.id);
   saveOutfits();
   closeSheets(); renderAll();
@@ -1300,10 +1334,18 @@ async function addDetailPhotos(field, files) {
 
 /* ---------- 照片檢視 ---------- */
 function openViewer(it, field, index = 0) {
-  const ids = [...(it[field] || [])];
+  showViewer([...(it[field] || [])], index, { itemId: it.id, field });
+}
+// 搭配的實穿照：可以加照片、刪照片，不用調整位置
+function openOutfitViewer(o, index = 0) {
+  showViewer([...(o.photos || [])], index, { outfitId: o.id });
+}
+function showViewer(ids, index, meta) {
   if (!ids.length) return;
   index = Math.max(0, Math.min(ids.length - 1, index));
-  viewing = { itemId: it.id, field, ids, index: -1 };
+  viewing = { ...meta, ids, index: -1 };
+  $('#btnPosPhoto').classList.toggle('hidden', !!meta.outfitId);
+  $('#btnAddViewerPhoto').classList.toggle('hidden', !meta.outfitId);
   const track = $('#viewerTrack');
   track.innerHTML = ids.map(id => `<div class="viewer-slide"><img data-pid="${id}" data-kind="full" alt=""></div>`).join('');
   $('#viewer').classList.remove('hidden');
@@ -1324,6 +1366,17 @@ function syncViewer() {
 }
 async function deleteViewingPhoto() {
   if (!viewing || !confirm('刪除這張照片？')) return;
+  if (viewing.outfitId) {
+    const { outfitId, ids, index } = viewing;
+    const o = outfits.find(x => x.id === outfitId);
+    if (!o) return closeOverlays();
+    await deletePhotoRecords([ids[index]]);
+    o.photos = (o.photos || []).filter(id => id !== ids[index]);
+    saveOutfits(); renderAll();
+    toast('照片已刪除');
+    if (o.photos.length) openOutfitViewer(o, Math.min(index, o.photos.length - 1)); else closeOverlays();
+    return;
+  }
   const { itemId, field, ids, index } = viewing;
   const it = byId(itemId);
   if (!it) return closeOverlays();
@@ -1499,7 +1552,7 @@ function addCategory(name) {
 async function exportData() {
   toast('正在打包備份…');
   const photos = {};
-  for (const it of items) for (const id of allPhotoIds(it)) {
+  for (const id of everyPhotoId()) {
     const rec = await photoDB.get(id).catch(() => null);
     if (rec) photos[id] = { full: await blobToDataURL(rec.full), createdAt: rec.createdAt };
   }
@@ -1517,7 +1570,7 @@ async function importData(file) {
     if (j.app !== 'meowcloset' || !Array.isArray(j.items)) throw new Error('這不是喵衣櫥的備份檔');
     const nOut = Array.isArray(j.outfits) ? j.outfits.length : 0;
     if (!confirm(`備份裡有 ${j.items.length} 件衣服${nOut ? `、${nOut} 組搭配` : ''}。匯入會取代目前的資料，確定嗎？`)) return;
-    for (const it of items) await deletePhotoRecords(allPhotoIds(it));
+    await deletePhotoRecords(everyPhotoId());
     for (const [id, p] of Object.entries(j.photos || {})) {
       const full = await (await fetch(p.full)).blob();
       const img = await loadImage(full);
@@ -1572,7 +1625,17 @@ function bindEvents() {
   // ----- 喵的搭配 -----
   $('#outfitList').addEventListener('click', e => {
     const b = e.target.closest('[data-edit-outfit]');
-    if (b) openOutfitEdit(outfits.find(o => o.id === b.dataset.editOutfit));
+    if (b) { openOutfitEdit(outfits.find(o => o.id === b.dataset.editOutfit)); return; }
+    const ph = e.target.closest('[data-outfit-photos]');
+    if (ph) {
+      const o = outfits.find(x => x.id === ph.dataset.outfitPhotos);
+      if (!o) return;
+      if ((o.photos || []).length) openOutfitViewer(o); else pickOutfitPhotos(o.id);
+    }
+  });
+  $('#outfitPhotoInput').addEventListener('change', e => {
+    const fs = [...e.target.files]; e.target.value = '';
+    addOutfitPhotos(e.target.dataset.outfit, fs);
   });
   $('#ofPick').addEventListener('click', e => { const b = e.target.closest('[data-pick-item]'); if (b) toggleOutfitItem(b.dataset.pickItem); });
   $('#ofSelected').addEventListener('click', e => { const b = e.target.closest('[data-unpick]'); if (b) toggleOutfitItem(b.dataset.unpick); });
@@ -1669,7 +1732,8 @@ function bindEvents() {
     const track = $('#viewerTrack'); track.scrollBy({ left: +b.dataset.viewerNav * track.clientWidth, behavior: 'smooth' });
   }));
   $('#btnDelPhoto').addEventListener('click', deleteViewingPhoto);
-  $('#btnPosPhoto').addEventListener('click', () => { if (viewing) openPosEdit(viewing.itemId, [viewing.ids[viewing.index]]); });
+  $('#btnPosPhoto').addEventListener('click', () => { if (viewing?.itemId) openPosEdit(viewing.itemId, [viewing.ids[viewing.index]]); });
+  $('#btnAddViewerPhoto').addEventListener('click', () => { if (viewing?.outfitId) pickOutfitPhotos(viewing.outfitId); });
   bindPosEdit();
 
   // ----- 身形 / 設定 -----
@@ -1716,7 +1780,7 @@ function boot() {
 }
 
 /* ---------- 自動更新：每次切回 App 都檢查新版，裝好就重新載入（正在編輯時等離開再載入） ---------- */
-const APP_VERSION = 'v1.6';
+const APP_VERSION = 'v1.7';
 let reloadPending = false;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;

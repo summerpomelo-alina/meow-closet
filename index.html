@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.6" />
+  <link rel="stylesheet" href="style.css?v=1.7" />
 </head>
 <body>
   <!-- ===== 頂部 ===== -->
@@ -87,6 +87,7 @@
     <!-- ===== 清單 ===== -->
     <section class="grid" id="grid"></section>
     <section class="outfits hidden" id="outfitList"></section>
+    <input type="file" accept="image/*" multiple id="outfitPhotoInput" hidden />
     <div class="empty hidden" id="empty">
       <figure class="polaroid">
         <div class="body-img" role="img" aria-label="家裡的貓"></div>
@@ -355,7 +356,7 @@
       </div>
 
       <button class="primary" id="btnSaveSettings">儲存設定</button>
-      <p class="muted small center">喵衣櫥 v1.6</p>
+      <p class="muted small center">喵衣櫥 v1.7</p>
     </div>
   </section>
 
@@ -368,6 +369,7 @@
     <div class="viewer-bar">
       <span id="viewerCount"></span>
       <button class="chip-btn light" id="btnPosPhoto">調整位置</button>
+      <button class="chip-btn light hidden" id="btnAddViewerPhoto">＋ 加照片</button>
       <button class="chip-btn light" id="btnDelPhoto">刪除這張</button>
     </div>
   </section>
@@ -417,7 +419,7 @@
     </defs>
   </svg>
 
-  <script src="clothes-art.js?v=1.6"></script>
-  <script src="app.js?v=1.6"></script>
+  <script src="clothes-art.js?v=1.7"></script>
+  <script src="app.js?v=1.7"></script>
 </body>
 </html>
