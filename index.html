@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="zh-Hant" data-theme="c1">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <script>
+    // iPhone：點輸入框不要自動放大整頁（放大後整個 App 會左右滑）。iOS 仍然允許手指縮放。
+    if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+      document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
+  </script>
+  <title>喵衣櫥</title>
+  <meta name="description" content="家裡四隻貓陪你管理的電子衣櫥：看看已經有哪些衣服，下標前先評估。" />
+  <meta name="theme-color" content="#E8DCCC" />
+
+  <!-- 加到主畫面（iOS / Android） -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="喵衣櫥" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="icons/favicon-64.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=1.0" />
+</head>
+<body>
+  <!-- ===== 頂部 ===== -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="avatar head" aria-hidden="true"></div>
+      <div>
+        <h1>喵衣櫥</h1>
+        <p class="en">Meow Closet</p>
+      </div>
+    </div>
+    <div class="top-act">
+      <button class="icon-btn" id="btnProfile" aria-label="我的身形資料">
+        <svg viewBox="0 0 24 24"><use href="#i-body" /></svg>
+      </button>
+      <button class="icon-btn" id="btnSettings" aria-label="設定">
+        <svg viewBox="0 0 24 24"><use href="#i-gear" /></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ===== 主題切換：四隻貓 ===== -->
+    <section class="cat-switch" aria-label="切換貓咪主題">
+      <p class="cs-label">今天陪你挑衣服的是 <b id="curCatName"></b></p>
+      <div class="cs-row" id="catSwitch"></div>
+    </section>
+
+    <!-- ===== 兩個頁面 ===== -->
+    <nav class="tabs" role="tablist" aria-label="頁面">
+      <button class="tab active" role="tab" data-tab="owned" aria-selected="true">
+        <b>我的衣櫥</b><span class="en">My Closet</span><i class="tab-n" id="nOwned">0</i>
+      </button>
+      <button class="tab" role="tab" data-tab="wish" aria-selected="false">
+        <b>考慮中</b><span class="en">Thinking About</span><i class="tab-n" id="nWish">0</i>
+      </button>
+    </nav>
+
+    <section class="summary" id="summary" aria-live="polite"></section>
+    <section class="profile-nudge hidden" id="profileNudge"></section>
+
+    <!-- ===== 搜尋 / 篩選 ===== -->
+    <section class="filters">
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search" /></svg>
+        <input type="search" id="q" maxlength="40" placeholder="搜尋名稱、賣家、顏色…" aria-label="搜尋" />
+      </label>
+      <select id="sortSel" class="sort-sel" aria-label="排序">
+        <option value="new">最新加入</option>
+        <option value="priceDesc">價格高到低</option>
+        <option value="priceAsc">價格低到高</option>
+        <option value="cat">依分類</option>
+      </select>
+    </section>
+    <div class="chips" id="catFilter"></div>
+
+    <!-- ===== 清單 ===== -->
+    <section class="grid" id="grid"></section>
+    <div class="empty hidden" id="empty">
+      <figure class="polaroid">
+        <div class="body-img" role="img" aria-label="家裡的貓"></div>
+        <figcaption id="emptyCap">衣櫥還是空的</figcaption>
+      </figure>
+      <p class="muted" id="emptyText"></p>
+    </div>
+  </main>
+
+  <!-- ===== 新增按鈕 ===== -->
+  <button class="fab" id="btnAdd" aria-label="新增衣服">
+    <span class="paw-img" aria-hidden="true"></span>
+    <span>新增</span>
+  </button>
+
+  <!-- ===== 底部抽屜 ===== -->
+  <div class="sheet-backdrop hidden" id="backdrop"></div>
+
+  <!-- 新增 / 編輯 -->
+  <section class="sheet hidden" id="sheetEdit" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="editTitle">新增衣服</h2>
+    </div>
+    <div class="sheet-body">
+      <div class="seg wide" id="statusSeg" role="radiogroup" aria-label="狀態">
+        <button type="button" class="seg-btn" data-status="wish">還在考慮</button>
+        <button type="button" class="seg-btn" data-status="owned">已經買了</button>
+      </div>
+
+      <div class="ai-import" id="aiImport">
+        <div class="ai-import-head">
+          <div class="avatar head" aria-hidden="true"></div>
+          <div>
+            <b>上傳商品圖，自動填好</b>
+            <span class="muted small">賣場截圖、尺寸表、價格那幾張都可以一起選（最多 5 張）</span>
+          </div>
+        </div>
+        <button type="button" class="ai-shot" id="btnShot">上傳商品圖</button>
+      </div>
+      <div class="ai-status hidden" id="aiStatus"></div>
+      <input type="file" accept="image/*" multiple id="shotInput" hidden />
+
+      <form id="editForm" autocomplete="off">
+        <label class="field">
+          <span>名稱 *</span>
+          <input name="name" required maxlength="60" placeholder="例如：奶油色短版針織開襟衫" />
+        </label>
+
+        <div class="field">
+          <span>分類</span>
+          <div class="chips wrap" id="catPicker"></div>
+          <div class="inline-add">
+            <input id="customCat" maxlength="8" placeholder="自訂分類，如：洋裝" />
+            <button type="button" class="chip-btn" id="btnAddCat">加入</button>
+          </div>
+        </div>
+
+        <div class="two">
+          <label class="field">
+            <span>賣家</span>
+            <input name="seller" maxlength="40" placeholder="店名或品牌" />
+          </label>
+          <div class="field">
+            <span>價格</span>
+            <div class="price-row">
+              <input name="price" inputmode="decimal" maxlength="10" placeholder="例如：890" aria-label="價格" />
+              <select name="currency" aria-label="幣別">
+                <option value="TWD">NT$</option>
+                <option value="JPY">¥</option>
+                <option value="KRW">₩</option>
+                <option value="USD">US$</option>
+                <option value="CNY">RMB</option>
+                <option value="HKD">HK$</option>
+                <option value="EUR">€</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="two">
+          <label class="field">
+            <span id="sizeLabel">考慮的尺寸</span>
+            <input name="size" maxlength="20" placeholder="例如：M、26、24.5" />
+          </label>
+          <label class="field">
+            <span>顏色</span>
+            <input name="color" maxlength="20" placeholder="例如：奶油白" />
+          </label>
+        </div>
+
+        <div class="dup-warn hidden" id="dupWarn" role="status" aria-live="polite"></div>
+
+        <label class="field">
+          <span>尺寸表／大小 <small class="muted">衣長、胸寬、腰圍…</small></span>
+          <textarea name="sizeChart" rows="3" maxlength="600" placeholder="S：衣長 60 胸寬 50&#10;M：衣長 62 胸寬 53"></textarea>
+        </label>
+
+        <div class="sizes hidden" id="sizesBox">
+          <small class="muted">賣場有的尺寸，點一下填入：</small>
+          <div class="chips wrap" id="sizeChips"></div>
+        </div>
+
+        <div class="two">
+          <label class="field">
+            <span>材質</span>
+            <input name="material" maxlength="40" placeholder="例如：棉 60% 聚酯纖維 40%" />
+          </label>
+          <label class="field" id="boughtField">
+            <span>購買日期</span>
+            <input name="boughtAt" type="date" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>商品連結</span>
+          <input name="link" type="url" inputmode="url" maxlength="400" autocapitalize="off" autocorrect="off" spellcheck="false"
+            placeholder="https://…" />
+        </label>
+
+        <div class="field">
+          <span>商品圖 <small class="muted">網路上的商品照片、尺寸表</small></span>
+          <div class="pre-photos" data-photos="productPhotos"></div>
+        </div>
+
+        <div class="field">
+          <span>賣家穿搭照 <small class="muted">模特兒穿起來的樣子，買之前先存</small></span>
+          <div class="pre-photos" data-photos="modelPhotos"></div>
+        </div>
+
+        <label class="field">
+          <span>備註</span>
+          <textarea name="note" rows="2" maxlength="300" placeholder="版型特色、模特兒身高穿哪個尺寸、優惠到什麼時候…"></textarea>
+        </label>
+
+        <button class="primary" type="submit" id="btnSave">收進衣櫥</button>
+        <button class="remove-item hidden" type="button" id="btnRemove">刪除這件</button>
+      </form>
+    </div>
+    <input type="file" accept="image/*" multiple id="formPhotoInput" hidden />
+  </section>
+
+  <!-- 衣服詳情 -->
+  <section class="sheet hidden" id="sheetDetail" role="dialog" aria-modal="true" aria-labelledby="dName">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-body detail-body" id="detailBody"></div>
+    <input type="file" accept="image/*" multiple id="detailPhotoInput" hidden />
+  </section>
+
+  <!-- 我的身形 -->
+  <section class="sheet hidden" id="sheetProfile" role="dialog" aria-modal="true" aria-labelledby="profTitle">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="profTitle">我的身形資料</h2>
+    </div>
+    <div class="sheet-body">
+      <p class="muted small">評估要不要下標時，會用這些資料搭配你以前的穿著心得來判斷尺寸。只存在這支手機裡。</p>
+      <form id="profileForm" autocomplete="off">
+        <div class="three">
+          <label class="field"><span>身高 <small class="muted">cm</small></span><input name="height" inputmode="decimal" maxlength="5" /></label>
+          <label class="field"><span>體重 <small class="muted">kg</small></span><input name="weight" inputmode="decimal" maxlength="5" /></label>
+          <label class="field"><span>肩寬 <small class="muted">cm</small></span><input name="shoulder" inputmode="decimal" maxlength="5" /></label>
+        </div>
+        <div class="three">
+          <label class="field"><span>胸圍 <small class="muted">cm</small></span><input name="bust" inputmode="decimal" maxlength="5" /></label>
+          <label class="field"><span>腰圍 <small class="muted">cm</small></span><input name="waist" inputmode="decimal" maxlength="5" /></label>
+          <label class="field"><span>臀圍 <small class="muted">cm</small></span><input name="hip" inputmode="decimal" maxlength="5" /></label>
+        </div>
+        <div class="three">
+          <label class="field"><span>上衣尺寸</span><input name="topSize" maxlength="10" placeholder="M" /></label>
+          <label class="field"><span>褲子尺寸</span><input name="bottomSize" maxlength="10" placeholder="27" /></label>
+          <label class="field"><span>鞋子尺寸</span><input name="shoeSize" maxlength="10" placeholder="24" /></label>
+        </div>
+        <label class="field">
+          <span>身形和喜好 <small class="muted">自由填寫</small></span>
+          <textarea name="note" rows="3" maxlength="300" placeholder="例如：腿比較短、肩膀寬、喜歡寬鬆一點、不喜歡露手臂"></textarea>
+        </label>
+        <button class="primary" type="submit">儲存</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- 設定 -->
+  <section class="sheet hidden" id="sheetSettings" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="setTitle">設定</h2>
+    </div>
+    <div class="sheet-body">
+      <div class="card-block">
+        <h3>家裡的貓</h3>
+        <p class="muted small">幫四隻貓取名字，主題按鈕和提示都會用這個名字。</p>
+        <div class="cat-names" id="catNames"></div>
+      </div>
+
+      <div class="card-block">
+        <h3>Claude AI</h3>
+        <p class="muted small">讀商品圖（尺寸、價格、賣家）和「評估」都會用到。讀一次約 US$0.01–0.03，評估一次約 US$0.03–0.08。金鑰只存在這支手機的瀏覽器裡，可到 console.anthropic.com 申請。</p>
+        <label class="field">
+          <span>Claude API Key</span>
+          <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off" />
+        </label>
+        <label class="field">
+          <span>模型</span>
+          <select id="modelSel">
+            <option value="claude-opus-5-5">Claude Opus 5.5（最準）</option>
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5（平衡）</option>
+            <option value="claude-haiku-5-5">Claude Haiku 5.5（最省）</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="card-block">
+        <h3>分類</h3>
+        <p class="muted small">新增衣服時也可以直接加。刪掉分類不會刪掉衣服。</p>
+        <div class="chips wrap" id="catManage"></div>
+        <div class="inline-add">
+          <input id="setNewCat" maxlength="8" placeholder="新增分類" />
+          <button type="button" class="chip-btn" id="btnSetAddCat">加入</button>
+        </div>
+      </div>
+
+      <div class="card-block">
+        <h3>心得按鈕</h3>
+        <p class="muted small">寫心得時可以直接按的按鈕。</p>
+        <div class="chips wrap" id="tagManage"></div>
+        <div class="inline-add">
+          <input id="setNewTag" maxlength="10" placeholder="新增按鈕，如：容易皺" />
+          <button type="button" class="chip-btn" id="btnSetAddTag">加入</button>
+        </div>
+      </div>
+
+      <div class="card-block">
+        <h3>備份</h3>
+        <p class="muted small">衣服資料和照片都存在這支手機上。換手機前記得先匯出。</p>
+        <div class="row">
+          <button class="secondary" id="btnExport">匯出備份</button>
+          <label class="secondary as-btn">匯入備份<input type="file" id="importFile" accept="application/json" hidden /></label>
+        </div>
+      </div>
+
+      <button class="primary" id="btnSaveSettings">儲存設定</button>
+      <p class="muted small center">喵衣櫥 v1.0</p>
+    </div>
+  </section>
+
+  <!-- 照片檢視 -->
+  <section class="overlay viewer hidden" id="viewer" role="dialog" aria-modal="true">
+    <button class="icon-btn" data-close-overlay aria-label="關閉"><svg viewBox="0 0 24 24"><use href="#i-x" /></svg></button>
+    <div class="viewer-track" id="viewerTrack"></div>
+    <button class="viewer-nav prev" data-viewer-nav="-1" aria-label="上一張">‹</button>
+    <button class="viewer-nav next" data-viewer-nav="1" aria-label="下一張">›</button>
+    <div class="viewer-bar">
+      <span id="viewerCount"></span>
+      <button class="chip-btn light" id="btnDelPhoto">刪除這張</button>
+    </div>
+  </section>
+
+  <div class="toast hidden" id="toast" role="status"></div>
+
+  <!-- ===== SVG 圖示 ===== -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-gear" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>
+      </symbol>
+      <symbol id="i-body" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.4"/><path d="M8 21l1-8l-3-1l2-4h8l2 4l-3 1l1 8"/><path d="M10 13h4"/></g>
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></g>
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/>
+      </symbol>
+      <symbol id="i-link" viewBox="0 0 24 24">
+        <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></g>
+      </symbol>
+    </defs>
+  </svg>
+
+  <script src="clothes-art.js?v=1.0"></script>
+  <script src="app.js?v=1.0"></script>
+</body>
+</html>

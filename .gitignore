@@ -1,0 +1,7 @@
+# 本機開發設定
+/.claude/
+
+# 系統檔
+Thumbs.db
+desktop.ini
+.DS_Store

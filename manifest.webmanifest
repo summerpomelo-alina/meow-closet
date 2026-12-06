@@ -1,0 +1,17 @@
+{
+  "name": "喵衣櫥",
+  "short_name": "喵衣櫥",
+  "description": "家裡四隻貓陪你管理的電子衣櫥：看看已經有哪些衣服，下標前先評估。",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#E8DCCC",
+  "theme_color": "#E8DCCC",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
