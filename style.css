@@ -111,19 +111,19 @@ main { max-width: 760px; margin: 0 auto; padding: 14px 16px 0; }
 
 /* ----- 兩個頁面的分頁 ----- */
 .tabs {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 0; margin-top: 18px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 18px;
   background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px; box-shadow: var(--shadow);
 }
 .tab {
   position: relative; border: none; background: none; border-radius: 10px; padding: 9px 6px 8px; cursor: pointer;
   display: grid; justify-items: center; gap: 0; color: var(--ink-soft);
 }
-.tab b { font-family: var(--serif); font-size: 1.02rem; letter-spacing: .1em; }
-.tab .en { font-size: .78rem; }
+.tab b { font-family: var(--serif); font-size: .98rem; letter-spacing: .06em; white-space: nowrap; }
+.tab .en { font-size: .74rem; white-space: nowrap; }
 .tab.active { background: var(--accent); color: var(--accent-ink); }
 .tab.active .en { color: inherit; opacity: .8; }
 .tab-n {
-  position: absolute; top: 6px; right: 10px; font-style: normal; font-size: .72rem; min-width: 20px; padding: 0 6px;
+  position: absolute; top: 3px; right: 4px; font-style: normal; font-size: .68rem; min-width: 18px; padding: 0 5px;
   border-radius: 999px; background: var(--accent-soft); color: var(--ink); line-height: 18px;
 }
 .tab.active .tab-n { background: rgba(255,255,255,.25); color: inherit; }
@@ -525,3 +525,40 @@ main { max-width: 760px; margin: 0 auto; padding: 14px 16px 0; }
 .pe-reset { margin-right: auto; border: 1px solid rgba(255, 255, 255, .35); background: transparent; color: #ddd; }
 .pe-skip { border: 1px solid rgba(255, 255, 255, .5); background: transparent; color: #fff; }
 .pe-ok { border: 1px solid var(--accent); background: var(--accent); color: var(--accent-ink); font-family: var(--serif); font-weight: 700; padding-left: 24px !important; padding-right: 24px !important; }
+
+/* ===== 喵的搭配 ===== */
+.outfits { display: grid; gap: 16px; margin-top: 14px; }
+.outfit { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 12px 12px; box-shadow: var(--shadow); scroll-margin-top: 70px; }
+.outfit-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.outfit-head h3 { margin: 0; font-family: var(--serif); font-size: 1.12rem; letter-spacing: .06em; }
+.outfit-head small { display: block; margin-top: 2px; font-size: .78rem; }
+.outfit-note { margin: 8px 0 0; font-size: .88rem; color: var(--ink-soft); white-space: pre-wrap; line-height: 1.6; }
+.outfit .grid { margin-top: 12px; }
+.outfit .item { box-shadow: none; }
+
+.of-selected { display: flex; gap: 10px; overflow-x: auto; padding: 6px 2px 4px; min-height: 70px; align-items: center; scrollbar-width: none; }
+.of-selected::-webkit-scrollbar { display: none; }
+.of-sel { position: relative; flex: none; border: none; padding: 0; background: none; cursor: pointer; }
+.of-sel i {
+  position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--ink); color: var(--paper); font-style: normal; font-size: .72rem; line-height: 18px; text-align: center;
+}
+.of-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; margin-top: 6px; }
+@media (min-width: 620px) { .of-pick { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.of-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0; border: none; background: none; cursor: pointer; text-align: left; color: var(--ink); }
+.of-ph {
+  position: relative; display: grid; place-items: center; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden;
+  background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--line);
+}
+.of-ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.of-ph .cloth-art { width: 60%; height: 60%; }
+.of-item.on .of-ph { box-shadow: 0 0 0 3px var(--accent); }
+.of-item.on .of-ph::after { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, .18); }
+.of-n {
+  position: absolute; z-index: 1; top: 6px; right: 6px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+  display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); font-size: .78rem;
+}
+.of-name { font-size: .78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-outfits { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* 搭配裡固定兩欄，一直往下排 */
+.outfit .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

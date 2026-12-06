@@ -1,6 +1,6 @@
 /* =========================================================
    喵衣櫥 — 四隻貓陪你管理的電子衣櫥
-   - 兩個頁面：「我的衣櫥」（買了的）／「考慮中」（還沒下標的）
+   - 三個頁面：「我的衣櫥」（買了的）／「考慮中」（還沒下標的）／「喵的搭配」（從衣櫥挑出來的整套穿搭）
    - 上傳商品圖 → Claude 讀出名稱、尺寸、尺寸表、價格、賣家
    - 新增時比對衣櫥，有類似的會提醒「確定要下標嗎？」
    - 穿後心得（快速按鈕＋文字）、我的穿搭照、賣家穿搭照
@@ -26,6 +26,7 @@ const CURRENCY = { TWD: 'NT$', JPY: '¥', KRW: '₩', USD: 'US$', CNY: 'RMB ', H
 const ITEM_KEY = 'meowcloset.items.v1';
 const SET_KEY = 'meowcloset.settings.v1';
 const PROFILE_KEY = 'meowcloset.profile.v1';
+const OUTFIT_KEY = 'meowcloset.outfits.v1';
 const MAX_SHOTS = 5;
 
 /* ---------- 小工具 ---------- */
@@ -50,12 +51,15 @@ function saveJSON(key, val) {
 }
 let items = loadJSON(ITEM_KEY, []);
 let profile = loadJSON(PROFILE_KEY, {});
+// 喵的搭配：{ id, name, itemIds（照挑的順序）, note, createdAt, updatedAt }
+let outfits = loadJSON(OUTFIT_KEY, []);
 let settings = Object.assign(
   { apiKey: '', model: 'claude-opus-5-5', theme: 'c1', catNames: THEMES.map(t => t.name), cats: DEFAULT_CATS.slice(), tags: DEFAULT_TAGS.slice(), tab: 'owned' },
   loadJSON(SET_KEY, {}));
 const saveItems = () => saveJSON(ITEM_KEY, items);
 const saveSettings = () => saveJSON(SET_KEY, settings);
 const saveProfile = () => saveJSON(PROFILE_KEY, profile);
+const saveOutfits = () => saveJSON(OUTFIT_KEY, outfits);
 const catName = id => settings.catNames[THEMES.findIndex(t => t.id === id)] || '';
 const curCatName = () => catName(settings.theme);
 const byId = id => items.find(x => x.id === id);
@@ -454,6 +458,7 @@ function visibleItems() {
 function renderTabs() {
   $('#nOwned').textContent = items.filter(i => i.status === 'owned').length;
   $('#nWish').textContent = items.filter(i => i.status === 'wish').length;
+  $('#nOutfits').textContent = outfits.length;
   $$('.tab').forEach(b => { const on = b.dataset.tab === settings.tab; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
 }
 
@@ -464,8 +469,13 @@ function sumPrices(arr) {
   return fmtPrice(twd) + (other ? `＋${other} 件外幣` : '');
 }
 function renderSummary() {
-  const arr = tabItems();
   const el = $('#summary');
+  if (settings.tab === 'outfits') {
+    const used = new Set(outfits.flatMap(o => o.itemIds).filter(byId));
+    el.innerHTML = outfits.length ? `<span>搭配 <b>${outfits.length}</b> 組</span><span>用到 <b>${used.size}</b> 件衣服</span>` : '';
+    return;
+  }
+  const arr = tabItems();
   if (!arr.length) { el.innerHTML = ''; return; }
   if (settings.tab === 'owned') {
     const now = new Date();
@@ -518,6 +528,7 @@ function cardHTML(it) {
     </button>`;
 }
 function renderGrid() {
+  if (settings.tab === 'outfits') return renderOutfits();
   const arr = visibleItems();
   const grid = $('#grid');
   grid.innerHTML = arr.map(cardHTML).join('');
@@ -533,7 +544,145 @@ function renderGrid() {
   }
 }
 function renderAll() {
-  renderTabs(); renderSummary(); renderNudge(); renderCatFilter(); renderGrid();
+  const isOutfits = settings.tab === 'outfits';
+  // 搭配頁不用搜尋、排序、分類，清單換成一組一組的搭配
+  $('#filters').classList.toggle('hidden', isOutfits);
+  $('#catFilter').classList.toggle('hidden', isOutfits);
+  $('#grid').classList.toggle('hidden', isOutfits);
+  $('#outfitList').classList.toggle('hidden', !isOutfits);
+  $('#btnAdd').setAttribute('aria-label', isOutfits ? '新增搭配' : '新增衣服');
+  renderTabs(); renderSummary(); renderNudge();
+  if (!isOutfits) renderCatFilter();
+  renderGrid();
+}
+
+/* =========================================================
+   喵的搭配
+   ========================================================= */
+const ZH_DIGITS = '零一二三四五六七八九';
+function zhNum(n) {
+  if (n <= 0 || n >= 100) return String(n);
+  if (n < 10) return ZH_DIGITS[n];
+  const t = Math.floor(n / 10), o = n % 10;
+  return (t > 1 ? ZH_DIGITS[t] : '') + '十' + (o ? ZH_DIGITS[o] : '');
+}
+// 第一次搭配、第二次搭配…（名字重複就往下數）
+function nextOutfitName() {
+  const nameOf = n => `第${zhNum(n)}次搭配`;
+  let n = outfits.length + 1;
+  while (outfits.some(o => o.name === nameOf(n))) n++;
+  return nameOf(n);
+}
+const outfitItems = o => (o.itemIds || []).map(byId).filter(Boolean);
+const outfitsWith = id => outfits.filter(o => (o.itemIds || []).includes(id));
+
+function renderOutfits() {
+  const box = $('#outfitList');
+  // 新的搭配在最上面
+  const list = [...outfits].sort((a, b) => b.createdAt - a.createdAt);
+  box.innerHTML = list.map(o => {
+    const its = outfitItems(o);
+    return `<article class="outfit" id="outfit-${o.id}">
+      <div class="outfit-head">
+        <div><h3>${esc(o.name)}</h3><small class="muted">${fmtDate(o.createdAt)}・${its.length} 件</small></div>
+        <button class="chip-btn" data-edit-outfit="${o.id}">編輯</button>
+      </div>
+      ${o.note ? `<p class="outfit-note">${esc(o.note)}</p>` : ''}
+      ${its.length ? `<div class="grid">${its.map(cardHTML).join('')}</div>`
+        : `<p class="muted small">這套的衣服都被刪掉了，按「編輯」重新挑。</p>`}
+    </article>`;
+  }).join('');
+  hydratePhotos(box);
+  const empty = !outfits.length;
+  $('#empty').classList.toggle('hidden', !empty);
+  if (empty) {
+    $('#emptyCap').textContent = '還沒有搭配';
+    $('#emptyText').textContent = owned().length
+      ? '試穿覺得好看的組合，按右下角「新增」從衣櫥挑出來存成一套，下次出門直接穿。'
+      : '先把買了的衣服收進「我的衣櫥」，就能在這裡挑搭配。';
+  }
+}
+function scrollToOutfit(id) {
+  requestAnimationFrame(() => document.getElementById('outfit-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+}
+function showOutfit(id) {
+  closeSheets();
+  if (settings.tab !== 'outfits') { settings.tab = 'outfits'; saveSettings(); }
+  renderAll();
+  scrollToOutfit(id);
+}
+
+/* ---------- 新增 / 編輯搭配 ---------- */
+let odraft = null; // { id, isNew, itemIds, cat }
+function openOutfitEdit(o = null, { itemIds = [] } = {}) {
+  if (!o && !owned().length) { toast('衣櫥還是空的，先把買了的衣服收進衣櫥'); return; }
+  odraft = { id: o?.id || uid(), isNew: !o, itemIds: [...(o?.itemIds || itemIds)], cat: '全部' };
+  const f = $('#outfitForm');
+  f.reset();
+  f.elements.name.value = o?.name || nextOutfitName();
+  f.elements.note.value = o?.note || '';
+  $('#outfitTitle').textContent = o ? '編輯搭配' : '新增搭配';
+  $('#btnRemoveOutfit').classList.toggle('hidden', !o);
+  renderOutfitPicker();
+  openSheet('sheetOutfit');
+  $('#sheetOutfit .sheet-body').scrollTop = 0;
+}
+function renderOutfitPicker() {
+  if (!odraft) return;
+  const sel = odraft.itemIds = odraft.itemIds.filter(byId);
+  $('#ofCount').textContent = sel.length;
+  $('#ofSelected').innerHTML = sel.length
+    ? sel.map(id => { const it = byId(id); return `<button type="button" class="of-sel" data-unpick="${id}" aria-label="拿掉${esc(it.name)}"><span class="sim-ph">${thumbHTML(it)}</span><i aria-hidden="true">×</i></button>`; }).join('')
+    : `<p class="muted small">還沒挑，從下面點衣服加進來。</p>`;
+  // 可以挑的：衣櫥裡的衣服（已經在這套裡、但後來改回考慮中的也列出來）
+  const pool = items.filter(it => it.status === 'owned' || sel.includes(it.id));
+  const counts = {};
+  pool.forEach(it => { const c = it.category || '未分類'; counts[c] = (counts[c] || 0) + 1; });
+  const cats = [...allCats(), '未分類'].filter(c => counts[c]);
+  if (odraft.cat !== '全部' && !counts[odraft.cat]) odraft.cat = '全部';
+  $('#ofCats').innerHTML = [['全部', pool.length], ...cats.map(c => [c, counts[c]])].map(([c, n]) =>
+    `<button type="button" class="chip ${odraft.cat === c ? 'active' : ''}" data-of-cat="${esc(c)}">${esc(c)}<span class="n">${n}</span></button>`).join('');
+  const order = allCats();
+  const rank = it => { const i = order.indexOf(it.category); return i < 0 ? 99 : i; };
+  const shown = pool.filter(it => odraft.cat === '全部' || (it.category || '未分類') === odraft.cat)
+    .sort((a, b) => rank(a) - rank(b) || sortTs(b) - sortTs(a));
+  $('#ofPick').innerHTML = shown.map(it => {
+    const n = sel.indexOf(it.id) + 1;
+    return `<button type="button" class="of-item ${n ? 'on' : ''}" data-pick-item="${it.id}" aria-pressed="${n > 0}">
+      <span class="of-ph">${thumbHTML(it)}${n ? `<b class="of-n">${n}</b>` : ''}</span>
+      <span class="of-name">${esc(it.name)}</span>
+    </button>`;
+  }).join('');
+  hydratePhotos($('#sheetOutfit'));
+}
+function toggleOutfitItem(id) {
+  if (!odraft) return;
+  const i = odraft.itemIds.indexOf(id);
+  if (i >= 0) odraft.itemIds.splice(i, 1); else odraft.itemIds.push(id);
+  renderOutfitPicker();
+}
+function saveOutfit(e) {
+  e.preventDefault();
+  if (!odraft) return;
+  const f = $('#outfitForm').elements;
+  const ids = odraft.itemIds.filter(byId);
+  if (!ids.length) { toast('至少挑一件衣服'); return; }
+  const name = f.name.value.trim() || nextOutfitName();
+  let o = outfits.find(x => x.id === odraft.id);
+  if (!o) { o = { id: odraft.id, createdAt: Date.now() }; outfits.push(o); }
+  Object.assign(o, { name, itemIds: ids, note: f.note.value.trim(), updatedAt: Date.now() });
+  if (!saveOutfits()) return;
+  const isNew = odraft.isNew;
+  showOutfit(o.id);
+  toast(isNew ? `「${name}」存好了` : '已儲存');
+}
+function removeOutfit() {
+  const o = odraft && outfits.find(x => x.id === odraft.id);
+  if (!o || !confirm(`確定要刪除「${o.name}」？衣服本身不會被刪掉。`)) return;
+  outfits = outfits.filter(x => x.id !== o.id);
+  saveOutfits();
+  closeSheets(); renderAll();
+  toast('已刪除這套搭配');
 }
 
 /* =========================================================
@@ -547,7 +696,7 @@ function openSheet(id) {
 }
 function closeSheets() {
   if (draft && !draft.saved) discardDraft();
-  draft = null;
+  draft = null; odraft = null;
   $$('.sheet').forEach(s => { s.classList.add('hidden'); s.classList.remove('dragging', 'settling'); s.style.transform = ''; });
   $('#backdrop').classList.add('hidden');
   $('#backdrop').style.opacity = '';
@@ -627,7 +776,7 @@ const FORM_FIELDS = ['name', 'seller', 'price', 'currency', 'size', 'color', 'si
 function openEdit(it = null, { status } = {}) {
   draft = it
     ? { ...it, productPhotos: [...(it.productPhotos || [])], modelPhotos: [...(it.modelPhotos || [])], photoPos: { ...(it.photoPos || {}) }, isNew: false }
-    : { id: uid(), status: status || settings.tab, category: '', productPhotos: [], modelPhotos: [], myPhotos: [], photoPos: {}, currency: 'TWD', isNew: true };
+    : { id: uid(), status: status || (settings.tab === 'wish' ? 'wish' : 'owned'), category: '', productPhotos: [], modelPhotos: [], myPhotos: [], photoPos: {}, currency: 'TWD', isNew: true };
   draft.addedPhotos = []; draft.removedPhotos = []; draft.sizes = []; draft.saved = false;
   const f = $('#editForm');
   f.reset();
@@ -818,7 +967,7 @@ async function saveEdit(e) {
   draft.saved = true;
   if (!saveItems()) return;
   const isNew = draft.isNew;
-  if (settings.tab !== it.status) { settings.tab = it.status; saveSettings(); }
+  if (settings.tab !== 'outfits' && settings.tab !== it.status) { settings.tab = it.status; saveSettings(); }
   closeSheets();
   renderAll();
   toast(isNew ? (it.status === 'owned' ? '收進衣櫥了' : '加進考慮清單了') : '已儲存');
@@ -830,6 +979,11 @@ async function removeItem(it) {
   await deletePhotoRecords(allPhotoIds(it));
   items = items.filter(x => x.id !== it.id);
   saveItems();
+  // 也從搭配裡拿掉
+  if (outfitsWith(it.id).length) {
+    outfits.forEach(o => { o.itemIds = o.itemIds.filter(x => x !== it.id); });
+    saveOutfits();
+  }
   closeSheets(); // 編輯中新加、還沒存的照片會一起清掉
   renderAll();
   toast('已刪除');
@@ -841,7 +995,8 @@ async function removeItem(it) {
 function openDetail(id) {
   const it = byId(id);
   if (!it) return;
-  if (settings.tab !== it.status) { settings.tab = it.status; saveSettings(); renderAll(); }
+  // 從搭配頁點進來就留在搭配頁
+  if (settings.tab !== 'outfits' && settings.tab !== it.status) { settings.tab = it.status; saveSettings(); renderAll(); }
   openDetailId = id;
   renderDetail(it);
   openSheet('sheetDetail');
@@ -944,6 +1099,13 @@ function renderDetail(it) {
       <div class="d-section">
         <h4>我的穿搭照 <span class="en">My Outfits</span></h4>
         ${photosHTML(it, 'myPhotos', '加穿搭照')}
+      </div>
+      <div class="d-section">
+        <h4>喵的搭配 <span class="en">Outfits</span></h4>
+        <div class="d-outfits">
+          ${outfitsWith(it.id).map(o => `<button class="chip" data-goto-outfit="${o.id}">${esc(o.name)}</button>`).join('')}
+          <button class="chip-btn" data-new-outfit-with="${it.id}">＋ 用這件搭一套</button>
+        </div>
       </div>` : ''}
 
     <div class="d-section">
@@ -1255,7 +1417,7 @@ async function exportData() {
     if (rec) photos[id] = { full: await blobToDataURL(rec.full), createdAt: rec.createdAt };
   }
   const { apiKey, ...set } = settings;
-  const blob = new Blob([JSON.stringify({ app: 'meowcloset', version: 1, exportedAt: Date.now(), items, profile, settings: set, photos })], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'meowcloset', version: 1, exportedAt: Date.now(), items, outfits, profile, settings: set, photos })], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `喵衣櫥備份-${todayISO()}.json`;
@@ -1266,7 +1428,8 @@ async function importData(file) {
   try {
     const j = JSON.parse(await file.text());
     if (j.app !== 'meowcloset' || !Array.isArray(j.items)) throw new Error('這不是喵衣櫥的備份檔');
-    if (!confirm(`備份裡有 ${j.items.length} 件衣服。匯入會取代目前的資料，確定嗎？`)) return;
+    const nOut = Array.isArray(j.outfits) ? j.outfits.length : 0;
+    if (!confirm(`備份裡有 ${j.items.length} 件衣服${nOut ? `、${nOut} 組搭配` : ''}。匯入會取代目前的資料，確定嗎？`)) return;
     for (const it of items) await deletePhotoRecords(allPhotoIds(it));
     for (const [id, p] of Object.entries(j.photos || {})) {
       const full = await (await fetch(p.full)).blob();
@@ -1274,8 +1437,9 @@ async function importData(file) {
       await photoDB.put({ id, full, thumb: await resizeBlob(img, 520, 0.82), createdAt: p.createdAt || Date.now() });
     }
     items = j.items; profile = j.profile || {};
+    outfits = Array.isArray(j.outfits) ? j.outfits : [];
     settings = Object.assign(settings, j.settings || {}, { apiKey: settings.apiKey });
-    saveItems(); saveProfile(); saveSettings();
+    saveItems(); saveProfile(); saveSettings(); saveOutfits();
     applyTheme(settings.theme);
     closeSheets(); renderAll();
     toast('匯入完成');
@@ -1316,11 +1480,25 @@ function bindEvents() {
     if (e.target.closest('[data-open-profile]')) openProfile();
   });
 
-  $('#btnAdd').addEventListener('click', () => openEdit(null));
+  $('#btnAdd').addEventListener('click', () => settings.tab === 'outfits' ? openOutfitEdit(null) : openEdit(null));
+
+  // ----- 喵的搭配 -----
+  $('#outfitList').addEventListener('click', e => {
+    const b = e.target.closest('[data-edit-outfit]');
+    if (b) openOutfitEdit(outfits.find(o => o.id === b.dataset.editOutfit));
+  });
+  $('#ofPick').addEventListener('click', e => { const b = e.target.closest('[data-pick-item]'); if (b) toggleOutfitItem(b.dataset.pickItem); });
+  $('#ofSelected').addEventListener('click', e => { const b = e.target.closest('[data-unpick]'); if (b) toggleOutfitItem(b.dataset.unpick); });
+  $('#ofCats').addEventListener('click', e => {
+    const b = e.target.closest('[data-of-cat]'); if (!b || !odraft) return;
+    odraft.cat = b.dataset.ofCat; renderOutfitPicker();
+  });
+  $('#outfitForm').addEventListener('submit', saveOutfit);
+  $('#btnRemoveOutfit').addEventListener('click', removeOutfit);
   $('#btnProfile').addEventListener('click', openProfile);
   $('#btnSettings').addEventListener('click', openSettings);
   $('#backdrop').addEventListener('click', closeSheets);
-  $$('.sheet').forEach(s => enableSwipeToClose(s, { fromBody: s.id !== 'sheetEdit' }));
+  $$('.sheet').forEach(s => enableSwipeToClose(s, { fromBody: s.id !== 'sheetEdit' && s.id !== 'sheetOutfit' }));
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if ($$('.overlay').some(o => !o.classList.contains('hidden'))) closeOverlays(); else closeSheets();
@@ -1379,6 +1557,9 @@ function bindEvents() {
     if (t.closest('#btnBought')) { markBought(it); return; }
     const rt = t.closest('[data-rtag]');
     if (rt) { toggleReviewTag(it, rt.dataset.rtag, rt); return; }
+    const go = t.closest('[data-goto-outfit]');
+    if (go) { showOutfit(go.dataset.gotoOutfit); return; }
+    if (t.closest('[data-new-outfit-with]')) { const id = it.id; closeSheets(); openOutfitEdit(null, { itemIds: [id] }); return; }
     const ca = t.closest('[data-cover-adjust]');
     if (ca) {
       const ids = it[ca.dataset.coverAdjust] || [];
@@ -1447,7 +1628,7 @@ function boot() {
 }
 
 /* ---------- 自動更新：每次切回 App 都檢查新版，裝好就重新載入（正在編輯時等離開再載入） ---------- */
-const APP_VERSION = 'v1.4';
+const APP_VERSION = 'v1.5';
 let reloadPending = false;
 if ('serviceWorker' in navigator) {
   const hadController = !!navigator.serviceWorker.controller;

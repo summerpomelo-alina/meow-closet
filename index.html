@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@500;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.4" />
+  <link rel="stylesheet" href="style.css?v=1.5" />
 </head>
 <body>
   <!-- ===== 頂部 ===== -->
@@ -61,13 +61,16 @@
       <button class="tab" role="tab" data-tab="wish" aria-selected="false">
         <b>考慮中</b><span class="en">Thinking About</span><i class="tab-n" id="nWish">0</i>
       </button>
+      <button class="tab" role="tab" data-tab="outfits" aria-selected="false">
+        <b>喵的搭配</b><span class="en">Outfits</span><i class="tab-n" id="nOutfits">0</i>
+      </button>
     </nav>
 
     <section class="summary" id="summary" aria-live="polite"></section>
     <section class="profile-nudge hidden" id="profileNudge"></section>
 
     <!-- ===== 搜尋 / 篩選 ===== -->
-    <section class="filters">
+    <section class="filters" id="filters">
       <label class="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search" /></svg>
         <input type="search" id="q" maxlength="40" placeholder="搜尋名稱、賣家、顏色…" aria-label="搜尋" />
@@ -83,6 +86,7 @@
 
     <!-- ===== 清單 ===== -->
     <section class="grid" id="grid"></section>
+    <section class="outfits hidden" id="outfitList"></section>
     <div class="empty hidden" id="empty">
       <figure class="polaroid">
         <div class="body-img" role="img" aria-label="家裡的貓"></div>
@@ -227,6 +231,37 @@
     <input type="file" accept="image/*" multiple id="detailPhotoInput" hidden />
   </section>
 
+  <!-- 新增 / 編輯搭配 -->
+  <section class="sheet hidden" id="sheetOutfit" role="dialog" aria-modal="true" aria-labelledby="outfitTitle">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h2 id="outfitTitle">新增搭配</h2>
+    </div>
+    <div class="sheet-body">
+      <form id="outfitForm" autocomplete="off">
+        <label class="field">
+          <span>搭配名稱</span>
+          <input name="name" maxlength="30" placeholder="例如：第一次搭配、上班穿" />
+        </label>
+        <div class="field">
+          <span>這套有 <b id="ofCount">0</b> 件 <small class="muted">依照挑的順序排，點一下拿掉</small></span>
+          <div class="of-selected" id="ofSelected"></div>
+        </div>
+        <div class="field">
+          <span>從衣櫥挑 <small class="muted">點一下加入，再點一次拿掉</small></span>
+          <div class="chips" id="ofCats"></div>
+          <div class="of-pick" id="ofPick"></div>
+        </div>
+        <label class="field">
+          <span>備註</span>
+          <textarea name="note" rows="2" maxlength="200" placeholder="適合的場合、天氣，或搭配的小技巧…"></textarea>
+        </label>
+        <button class="primary" type="submit">存成搭配</button>
+        <button type="button" class="remove-item hidden" id="btnRemoveOutfit">刪除這套搭配</button>
+      </form>
+    </div>
+  </section>
+
   <!-- 我的身形 -->
   <section class="sheet hidden" id="sheetProfile" role="dialog" aria-modal="true" aria-labelledby="profTitle">
     <div class="sheet-handle" aria-hidden="true"></div>
@@ -320,7 +355,7 @@
       </div>
 
       <button class="primary" id="btnSaveSettings">儲存設定</button>
-      <p class="muted small center">喵衣櫥 v1.4</p>
+      <p class="muted small center">喵衣櫥 v1.5</p>
     </div>
   </section>
 
@@ -382,7 +417,7 @@
     </defs>
   </svg>
 
-  <script src="clothes-art.js?v=1.4"></script>
-  <script src="app.js?v=1.4"></script>
+  <script src="clothes-art.js?v=1.5"></script>
+  <script src="app.js?v=1.5"></script>
 </body>
 </html>
